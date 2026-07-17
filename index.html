@@ -1,0 +1,101 @@
+import React, { useState, useEffect } from 'react';
+import { Package, LayoutDashboard, Plus, Search, AlertTriangle, LogOut, Database } from 'lucide-react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInAnonymously } from 'firebase/auth';
+import { getFirestore, collection, onSnapshot, doc, deleteDoc, addDoc } from 'firebase/firestore';
+
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "finish-good-inventory-pro.firebaseapp.com",
+  projectId: "finish-good-inventory-pro",
+  storageBucket: "finish-good-inventory-pro.appspot.com",
+  messagingSenderId: "180871190047",
+  appId: "1:180871190047:web:ac06dc1ee77d4b0d0fa72a"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+export default function App() {
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [inventory, setInventory] = useState([]);
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [newItem, setNewItem] = useState({ name: '', quantity: '' });
+
+  useEffect(() => {
+    signInAnonymously(auth).catch(console.error);
+    const q = collection(db, 'inventory');
+    return onSnapshot(q, (snapshot) => {
+      setInventory(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    });
+  }, []);
+
+  const handleAdd = async () => {
+    if(newItem.name && newItem.quantity) {
+      await addDoc(collection(db, 'inventory'), { name: newItem.name, quantity: parseInt(newItem.quantity) });
+      setNewItem({ name: '', quantity: '' });
+    }
+  };
+
+  if (!isLoggedIn) return (
+    <div className="min-h-screen bg-stone-900 flex items-center justify-center p-4">
+      <div className="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-sm text-center">
+        <h2 className="text-2xl font-bold mb-6 text-stone-800">FINISH GOOD INVENTORY PRO</h2>
+        <input type="password" placeholder="Enter Admin Password" className="w-full p-3 border rounded-lg mb-4" onKeyDown={(e) => { if(e.key === 'Enter' && e.target.value === 'admin123') setIsLoggedIn(true); }} />
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-stone-50 flex">
+      <aside className="w-64 bg-stone-900 text-white p-6 hidden md:block">
+        <h2 className="text-xl font-bold mb-10 flex items-center gap-2"><Package className="text-blue-500" /> PRO INVENTORY</h2>
+        <nav className="space-y-4">
+          {[{id:'dashboard', label:'Dashboard', icon:LayoutDashboard}, {id:'inventory', label:'Inventory', icon:Database}, {id:'add', label:'Add Items', icon:Plus}].map(item => (
+            <button key={item.id} onClick={() => setActiveTab(item.id)} className={`w-full text-left p-3 rounded flex items-center gap-3 ${activeTab === item.id ? 'bg-blue-600' : 'hover:bg-stone-800'}`}>
+              <item.icon size={20} /> {item.label}
+            </button>
+          ))}
+        </nav>
+      </aside>
+
+      <main className="flex-1 p-8">
+        {activeTab === 'dashboard' && (
+          <div className="grid md:grid-cols-2 gap-6">
+            <div className="bg-white p-6 rounded-xl shadow border"><h3>Total Articles</h3><p className="text-4xl font-bold text-blue-600">{inventory.length}</p></div>
+            <div className="bg-white p-6 rounded-xl shadow border"><h3>Total Stock</h3><p className="text-4xl font-bold text-emerald-600">{inventory.reduce((a, b) => a + (parseInt(b.quantity) || 0), 0)}</p></div>
+          </div>
+        )}
+
+        {activeTab === 'inventory' && (
+          <div className="bg-white p-6 rounded-xl shadow border">
+            <input className="w-full p-3 border rounded-lg mb-4" placeholder="Search articles..." onChange={(e) => setSearchQuery(e.target.value)} />
+            <table className="w-full">
+              <thead><tr className="border-b text-stone-500"><th>Article</th><th>Quantity</th><th>Action</th></tr></thead>
+              <tbody>
+                {inventory.filter(i => i.name.toLowerCase().includes(searchQuery.toLowerCase())).map(item => (
+                  <tr key={item.id} className="border-b hover:bg-stone-50">
+                    <td className="p-3">{item.name}</td>
+                    <td className={`p-3 font-bold ${item.quantity < 5 ? 'text-red-500' : 'text-stone-800'}`}>{item.quantity}</td>
+                    <td className="p-3"><button onClick={() => deleteDoc(doc(db, 'inventory', item.id))} className="text-red-500">Remove</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {activeTab === 'add' && (
+          <div className="bg-white p-6 rounded-xl shadow border max-w-md">
+            <h2 className="text-xl font-bold mb-4">Add New Article</h2>
+            <input className="w-full p-3 border rounded-lg mb-4" placeholder="Article Name" value={newItem.name} onChange={(e) => setNewItem({...newItem, name: e.target.value})} />
+            <input className="w-full p-3 border rounded-lg mb-4" type="number" placeholder="Quantity" value={newItem.quantity} onChange={(e) => setNewItem({...newItem, quantity: e.target.value})} />
+            <button onClick={handleAdd} className="w-full bg-blue-600 text-white p-3 rounded-lg hover:bg-blue-700">Add to Inventory</button>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
